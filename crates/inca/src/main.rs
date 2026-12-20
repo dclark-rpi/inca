@@ -24,6 +24,23 @@ fn main() -> eframe::Result {
     let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
     // GUI/editor latency matters more than throughput here; don't queue two frames.
     wgpu_options.surface = eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY;
-    let options = eframe::NativeOptions { viewport, renderer: eframe::Renderer::Wgpu, wgpu_options, ..Default::default() };
+    let mut options = eframe::NativeOptions { viewport, renderer: eframe::Renderer::Wgpu, wgpu_options, ..Default::default() };
+    
+    // Request limits compatible with the active adapter so GPUs missing
+    // full WebGPU downlevel flags (e.g., Raspberry Pi V3D) can initialize.
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(create_new) = &mut options.wgpu_options.wgpu_setup {
+        create_new.device_descriptor = std::sync::Arc::new(|adapter| {
+            eframe::wgpu::DeviceDescriptor {
+                label: Some("eframe device"),
+                required_features: eframe::wgpu::Features::default(),
+                required_limits: eframe::wgpu::Limits::downlevel_defaults()
+                    .using_resolution(adapter.limits()),
+                memory_hints: Default::default(),
+                experimental_features: Default::default(),
+                trace: Default::default(),
+            }
+        });
+    }
+    
     eframe::run_native("Inca", options, Box::new(|cc| Ok(Box::new(inca::app::IncaApp::new(cc)))))
 }
